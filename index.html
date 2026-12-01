@@ -1,0 +1,971 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบจองที่นั่งรถบัส - Standard Double Decker</title>
+    <!-- Bootstrap 5 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Google Fonts: Prompt & Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body {
+            font-family: 'Prompt', 'Inter', sans-serif;
+            background-color: #FFFFFF;
+            color: #334155;
+            -webkit-tap-highlight-color: transparent;
+        }
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #CBD5E1;
+            border-radius: 9999px;
+        }
+        .seat-btn {
+            transition: transform 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+            background: transparent;
+            border: none;
+            padding: 4px 2px;
+        }
+        .seat-btn:hover:not(:disabled) {
+            transform: scale(1.06);
+        }
+        .seat-btn:active:not(:disabled) {
+            transform: scale(0.94);
+        }
+        .bus-capsule {
+            border-radius: 2.2rem;
+            border: 1.5px solid #CBD5E1;
+            background-color: #FFFFFF;
+        }
+        .deck-grid-5 {
+            display: grid;
+            grid-template-columns: 1fr 1fr 0.35fr 1fr 1fr;
+            gap: 4px;
+            align-items: center;
+        }
+        .deck-back-row {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 4px;
+            align-items: center;
+        }
+        .stepper-track {
+            position: absolute;
+            left: 3.5rem;
+            right: 3.5rem;
+            top: 22px;
+            height: 2px;
+            background-color: #CBD5E1;
+            z-index: 0;
+        }
+        .stepper-fill {
+            height: 100%;
+            background-color: #0D6EFD;
+            transition: width 0.3s ease;
+            width: 0%;
+        }
+        .step-circle {
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            font-size: 1rem;
+            z-index: 1;
+            transition: all 0.25s ease;
+        }
+        .step-circle.active {
+            background: linear-gradient(180deg, #38BDF8 0%, #0D6EFD 100%);
+            color: #FFFFFF;
+            box-shadow: 0 2px 6px rgba(13, 110, 253, 0.25);
+        }
+        .step-circle.inactive {
+            background: #FFFFFF;
+            border: 2px solid #CBD5E1;
+            color: #64748B;
+        }
+        .seat-chip {
+            min-width: 2.35rem;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 0.75rem;
+            text-align: center;
+        }
+    </style>
+</head>
+<body class="min-vh-100 d-flex flex-column justify-content-between">
+
+    <!-- Top Header (No Realtime Status Badge) -->
+    <header class="sticky-top bg-white border-bottom" style="z-index: 1020;">
+        <div class="container py-3" style="max-width: 960px;">
+            <div class="d-flex align-items-center gap-3">
+                <div class="rounded-3 border bg-light d-flex align-items-center justify-content-center text-primary" style="width: 48px; height: 48px;">
+                    <i data-lucide="bus" style="width: 28px; height: 28px;"></i>
+                </div>
+                <div>
+                    <h1 class="h5 fw-bold text-dark mb-0">THANATWIT TRAVEL</h1>
+                    <p class="text-secondary fw-semibold mb-0" style="font-size: 11px; letter-spacing: 0.1em;">STANDARD DOUBLE DECKER</p>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Numbered Circle Stepper -->
+    <div class="bg-white pt-4 pb-2 px-3">
+        <div class="mx-auto position-relative d-flex justify-content-between" style="max-width: 300px;">
+            <div class="stepper-track">
+                <div id="stepper-line" class="stepper-fill"></div>
+            </div>
+
+            <!-- Step 1 -->
+            <div class="d-flex flex-column align-items-center gap-2" style="width: 110px;">
+                <div id="step-1-circle" class="step-circle active">1</div>
+                <span id="step-1-label" class="small fw-semibold text-dark">จำนวนผู้โดยสาร</span>
+            </div>
+
+            <!-- Step 2 -->
+            <div class="d-flex flex-column align-items-center gap-2" style="width: 110px;">
+                <div id="step-2-circle" class="step-circle inactive">2</div>
+                <span id="step-2-label" class="small fw-medium text-secondary">เลือกที่นั่ง</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Content Container -->
+    <main class="flex-grow-1 container py-4" style="max-width: 960px;">
+        
+        <!-- ==================== PAGE 1: SELECT PASSENGER COUNT ==================== -->
+        <section id="page-1" class="mx-auto" style="max-width: 540px;">
+            <div class="card border rounded-4 shadow-sm" style="background-color: #F8FAFC;">
+                <div class="card-body p-4 p-sm-5">
+                    
+                    <!-- Seat Availability Info Strip -->
+                    <div class="d-flex align-items-center justify-content-between bg-white px-3 py-3 rounded-3 border mb-4">
+                        <div class="d-flex align-items-center gap-2 text-secondary">
+                            <i data-lucide="armchair" class="text-primary" style="width: 24px; height: 24px;"></i>
+                            <span class="small">ที่นั่งว่างทั้งหมด: <strong id="available-count" class="text-primary fs-5">49</strong> ที่นั่ง</span>
+                        </div>
+                        <div class="text-muted small">
+                            จองแล้ว <strong id="booked-count" class="text-dark">0</strong>
+                        </div>
+                    </div>
+
+                    <!-- Passenger Counter Row -->
+                    <div class="mb-3">
+                        <label class="form-label small fw-medium text-secondary mb-2">ระบุจำนวนผู้โดยสารที่ต้องการจอง</label>
+                        <div class="input-group input-group-lg bg-white rounded-3 shadow-xs">
+                            <span class="input-group-text bg-light border-end text-dark px-3">
+                                <i data-lucide="users" style="width: 26px; height: 26px;"></i>
+                            </span>
+                            
+                            <button id="btn-decrease" type="button" class="btn btn-light border px-4 fw-bold fs-4 text-dark">
+                                −
+                            </button>
+                            
+                            <div class="form-control bg-white border-top border-bottom d-flex align-items-center justify-content-center fw-bold fs-4 text-dark user-select-none">
+                                <span id="passenger-count-display">1</span>
+                            </div>
+                            
+                            <button id="btn-increase" type="button" class="btn btn-light border px-4 fw-bold fs-4 text-dark">
+                                +
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Quick Select Pills -->
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-4">
+                        <span class="small text-muted">เลือกด่วน:</span>
+                        <button type="button" onclick="setPassengerCount(1)" class="btn btn-sm btn-outline-secondary bg-white">1 คน</button>
+                        <button type="button" onclick="setPassengerCount(2)" class="btn btn-sm btn-outline-secondary bg-white">2 คน</button>
+                        <button type="button" onclick="setPassengerCount(3)" class="btn btn-sm btn-outline-secondary bg-white">3 คน</button>
+                        <button type="button" onclick="setPassengerCount(4)" class="btn btn-sm btn-outline-secondary bg-white">4 คน</button>
+                    </div>
+
+                    <!-- Next Button -->
+                    <button id="btn-next-page" type="button" class="btn btn-primary btn-lg w-100 fw-semibold d-flex align-items-center justify-content-center gap-2 py-3 rounded-3">
+                        <span>ถัดไป : เลือกที่นั่ง</span>
+                        <i data-lucide="arrow-right" style="width: 22px; height: 22px;"></i>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== PAGE 2: SEAT SELECTION & PASSENGER INFO ==================== -->
+        <section id="page-2" class="d-none">
+            <div class="row g-4 align-items-start">
+                
+                <!-- LEFT COLUMN: BUS CAPSULE DIAGRAM -->
+                <div class="col-12 col-md-6">
+                    <div class="bus-capsule p-3 p-sm-4 shadow-sm">
+                        
+                        <!-- Upper Deck Section -->
+                        <div class="mb-3">
+                            <div class="d-flex align-items-center justify-content-between pb-2 mb-3 border-bottom">
+                                <span class="badge bg-primary-subtle text-primary px-3 py-2 rounded-2 fs-6">ชั้นบน (45 ที่นั่ง)</span>
+                                <span class="text-muted" style="font-size: 12px;">คลิกที่เก้าอี้เพื่อเลือก</span>
+                            </div>
+
+                            <div id="deck-upper-container" class="d-flex flex-column gap-2 user-select-none"></div>
+                        </div>
+
+                        <!-- Divider Between Upper & Lower Deck -->
+                        <div class="position-relative my-4 d-flex align-items-center justify-content-center">
+                            <hr class="w-100 border-secondary opacity-25 m-0">
+                            <span class="position-absolute bg-white px-3 text-secondary d-flex align-items-center gap-1" style="font-size: 12px;">
+                                <i data-lucide="arrow-down-up" style="width: 16px; height: 16px;"></i>
+                                บันไดเชื่อมชั้นล่าง
+                            </span>
+                        </div>
+
+                        <!-- Lower Deck Section -->
+                        <div class="mb-4">
+                            <div class="d-flex align-items-center justify-content-between pb-2 mb-3 border-bottom">
+                                <span class="badge bg-primary-subtle text-primary px-3 py-2 rounded-2 fs-6">ชั้นล่าง (4 ที่นั่ง)</span>
+                                <div class="d-flex align-items-center gap-2 text-dark fw-semibold small">
+                                    <span>คนขับ</span>
+                                    <div class="rounded-circle bg-dark text-white d-flex align-items-center justify-content-center" style="width: 32px; height: 32px;">
+                                        <i data-lucide="user" style="width: 18px; height: 18px;"></i>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div id="deck-lower-container" class="d-flex flex-column gap-2 user-select-none"></div>
+                        </div>
+
+                        <!-- Bottom Legend Inside Capsule (Large Icons) -->
+                        <div class="pt-3 border-top row g-2 text-center">
+                            <div class="col-4 d-flex flex-column align-items-center gap-1">
+                                <svg style="width: 42px; height: 42px;" viewBox="0 0 36 36" fill="none">
+                                    <rect x="6" y="4" width="24" height="22" rx="5" fill="#1D4ED8"/>
+                                    <rect x="3" y="13" width="4" height="15" rx="2" fill="#1E40AF"/>
+                                    <rect x="29" y="13" width="4" height="15" rx="2" fill="#1E40AF"/>
+                                    <rect x="7" y="23" width="22" height="7" rx="2.5" fill="#2563EB"/>
+                                </svg>
+                                <span class="small fw-medium text-secondary">ว่าง</span>
+                            </div>
+
+                            <div class="col-4 d-flex flex-column align-items-center gap-1">
+                                <div class="rounded-circle bg-warning border border-warning-subtle d-flex align-items-center justify-content-center text-dark" style="width: 42px; height: 42px;">
+                                    <i data-lucide="check" style="width: 24px; height: 24px; stroke-width: 3;"></i>
+                                </div>
+                                <span class="small fw-medium text-secondary">ที่นั่งที่เลือก</span>
+                            </div>
+
+                            <div class="col-4 d-flex flex-column align-items-center gap-1">
+                                <svg style="width: 42px; height: 42px; color: #64748B;" viewBox="0 0 36 36" fill="currentColor">
+                                    <circle cx="18" cy="11" r="6"/>
+                                    <path d="M7 29C7 22.9249 11.9249 18 18 18C24.0751 18 29 22.9249 29 29V31H7V29Z"/>
+                                </svg>
+                                <span class="small fw-medium text-secondary">ไม่ว่าง</span>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+
+                <!-- RIGHT COLUMN: SUMMARY BOX & PASSENGER INPUT BOXES -->
+                <div class="col-12 col-md-6 d-flex flex-column gap-3">
+                    
+                    <!-- Top Summary Card -->
+                    <div class="card border rounded-3 shadow-xs overflow-hidden">
+                        <div class="card-header bg-light py-2.5 px-3 d-flex align-items-center gap-2">
+                            <i data-lucide="bus" class="text-primary" style="width: 22px; height: 22px;"></i>
+                            <h3 class="h6 fw-semibold text-dark mb-0">ข้อมูลการจองที่นั่ง</h3>
+                        </div>
+                        <div class="card-body p-3 small">
+                            <div class="d-flex justify-content-between mb-2">
+                                <span class="text-secondary">ประเภทรถ :</span>
+                                <span class="fw-medium text-dark">Standard Double Decker (49 ที่นั่ง)</span>
+                            </div>
+                            <div class="d-flex justify-content-between mb-2">
+                                <span class="text-secondary">จำนวนที่ต้องการจอง :</span>
+                                <span class="fw-semibold text-primary"><span id="summary-target">1</span> ที่นั่ง</span>
+                            </div>
+                            <div class="d-flex justify-content-between">
+                                <span class="text-secondary">เลือกแล้ว :</span>
+                                <span class="fw-semibold text-dark"><span id="summary-selected">0</span> / <span id="summary-target-2">1</span> ที่นั่ง</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Selected Seat Badges & Passenger Details Card -->
+                    <form id="booking-form" class="d-flex flex-column gap-3">
+                        <div class="card border rounded-3 shadow-xs overflow-hidden">
+                            <div class="card-header bg-light py-2.5 px-3 d-flex align-items-center justify-content-center gap-2">
+                                <svg style="width: 26px; height: 26px;" viewBox="0 0 36 36" fill="none">
+                                    <rect x="6" y="4" width="24" height="22" rx="5" fill="#1D4ED8"/>
+                                    <rect x="3" y="13" width="4" height="15" rx="2" fill="#1E40AF"/>
+                                    <rect x="29" y="13" width="4" height="15" rx="2" fill="#1E40AF"/>
+                                    <rect x="7" y="23" width="22" height="7" rx="2.5" fill="#2563EB"/>
+                                </svg>
+                                <h3 class="h6 fw-semibold text-dark mb-0">ที่นั่งและข้อมูลผู้โดยสาร</h3>
+                            </div>
+
+                            <div class="px-3 py-2.5 border-bottom d-flex align-items-center justify-content-between bg-white">
+                                <span class="small fw-medium text-secondary">เลขที่นั่งที่เลือก :</span>
+                                <div id="seat-chips-container" class="d-flex flex-wrap align-items-center gap-1"></div>
+                            </div>
+
+                            <div id="passenger-inputs-container" class="card-body p-3 bg-white">
+                                <div class="text-center py-4 text-muted">
+                                    <p class="small mb-1">กรุณาคลิกเลือกที่นั่งสีน้ำเงินจากผังรถด้านซ้าย</p>
+                                    <p style="font-size: 12px;" class="mb-0">เพื่อกรอกชื่อและเลขที่ของผู้โดยสาร</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Bottom Action Buttons -->
+                        <div class="pt-1 d-flex align-items-center justify-content-center gap-3">
+                            <button id="btn-back-page" type="button" class="btn btn-warning px-4 py-2.5 fw-semibold text-dark d-flex align-items-center gap-1">
+                                <i data-lucide="arrow-left" style="width: 20px; height: 20px;"></i>
+                                <span>ย้อนกลับ</span>
+                            </button>
+                            <button id="btn-submit-booking" type="submit" disabled class="btn btn-primary px-4 py-2.5 fw-semibold d-flex align-items-center gap-1">
+                                <i data-lucide="check-circle" style="width: 20px; height: 20px;"></i>
+                                <span>ยืนยันการจอง</span>
+                            </button>
+                        </div>
+                    </form>
+
+                </div>
+
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Bootstrap 5 Modal -->
+    <div class="modal fade" id="customModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-sm">
+            <div class="modal-content rounded-4 border shadow">
+                <div class="modal-header border-0 pb-0">
+                    <div id="modal-icon" class="rounded-3 bg-primary-subtle text-primary d-flex align-items-center justify-content-center" style="width: 44px; height: 44px;">
+                        <i data-lucide="info" style="width: 24px; height: 24px;"></i>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body pt-3">
+                    <h5 id="modal-title" class="modal-title fw-bold fs-6 text-dark mb-2">แจ้งเตือน</h5>
+                    <div id="modal-body" class="small text-secondary"></div>
+                </div>
+                <div id="modal-actions" class="modal-footer border-0 pt-0">
+                    <button type="button" class="btn btn-primary w-100 fw-semibold" data-bs-dismiss="modal">ตกลง</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Minimal Footer -->
+    <footer class="py-4 text-center small text-muted border-top mt-5">
+        <p class="mb-0">ระบบจองที่นั่งรถโดยสาร Standard Double Decker</p>
+    </footer>
+
+    <!-- Bootstrap 5 JS Bundle -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+    <!-- Application Logic using Google Apps Script API -->
+    <script>
+        // ==========================================
+        // ใส่ URL ของ Google Apps Script Web App ที่ Deploy แล้วตรงนี้
+        // ==========================================
+        const APPS_SCRIPT_API_URL = 'YOUR_GOOGLE_APPS_SCRIPT_WEB_APP_URL';
+        const POLL_INTERVAL_MS = 3000;
+        const TOTAL_SEATS = 49;
+
+        lucide.createIcons();
+        const bsModal = new bootstrap.Modal(document.getElementById('customModal'));
+
+        const state = {
+            targetPassengers: 1,
+            selectedSeats: [],
+            passengerDetails: {},
+            bookedSeats: {},
+            isPolling: false
+        };
+
+        // ==========================================
+        // 1. GOOGLE APPS SCRIPT API CLIENT
+        // ==========================================
+        function isApiConfigured() {
+            return APPS_SCRIPT_API_URL && !APPS_SCRIPT_API_URL.includes('YOUR_GOOGLE_APPS_SCRIPT_WEB_APP_URL');
+        }
+
+        async function fetchSeatsFromApi() {
+            if (!isApiConfigured() || state.isPolling) return;
+            state.isPolling = true;
+
+            try {
+                const res = await fetch(`${APPS_SCRIPT_API_URL}?t=${Date.now()}`, {
+                    method: 'GET',
+                    cache: 'no-store'
+                });
+                const data = await res.json();
+
+                if (data.success) {
+                    const newBooked = data.bookedSeats || {};
+                    if (JSON.stringify(newBooked) !== JSON.stringify(state.bookedSeats)) {
+                        state.bookedSeats = newBooked;
+                        handleRealtimeUpdate();
+                    }
+                }
+            } catch (err) {
+                console.error('Fetch seats error:', err);
+            } finally {
+                state.isPolling = false;
+            }
+        }
+
+        async function postToApi(payload) {
+            if (!isApiConfigured()) {
+                throw new Error('กรุณาใส่ URL ของ Google Apps Script ในตัวแปร APPS_SCRIPT_API_URL ก่อนใช้งานครับ');
+            }
+
+            const res = await fetch(APPS_SCRIPT_API_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify(payload)
+            });
+            return await res.json();
+        }
+
+        function startRealtimeSync() {
+            fetchSeatsFromApi();
+            setInterval(fetchSeatsFromApi, POLL_INTERVAL_MS);
+        }
+
+        function handleRealtimeUpdate() {
+            const bookedCount = Object.keys(state.bookedSeats).length;
+            const availableCount = Math.max(0, TOTAL_SEATS - bookedCount);
+            
+            document.getElementById('available-count').textContent = availableCount;
+            document.getElementById('booked-count').textContent = bookedCount;
+
+            if (availableCount > 0 && state.targetPassengers > availableCount) {
+                setPassengerCount(availableCount);
+            } else if (availableCount === 0) {
+                document.getElementById('btn-next-page').disabled = true;
+            } else {
+                document.getElementById('btn-next-page').disabled = false;
+            }
+
+            const conflictSeats = state.selectedSeats.filter(seatId => state.bookedSeats[seatId]);
+            if (conflictSeats.length > 0) {
+                state.selectedSeats = state.selectedSeats.filter(seatId => !state.bookedSeats[seatId]);
+                conflictSeats.forEach(id => delete state.passengerDetails[id]);
+                
+                const labels = conflictSeats.map(formatSeatLabel).join(', ');
+                showModal('ที่นั่งถูกจองแล้ว', `ขออภัย ที่นั่ง <b>${labels}</b> เพิ่งถูกผู้ใช้งานท่านอื่นจองไปเมื่อสักครู่ กรุณาเลือกที่นั่งใหม่ครับ`, 'alert-circle');
+            }
+
+            renderUpperDeck();
+            renderLowerDeck();
+            renderPassengerForm();
+        }
+
+        // ==========================================
+        // 2. STEPPER & NAVIGATION LOGIC
+        // ==========================================
+        function updateStepper(step) {
+            const line = document.getElementById('stepper-line');
+            const c1 = document.getElementById('step-1-circle');
+            const l1 = document.getElementById('step-1-label');
+            const c2 = document.getElementById('step-2-circle');
+            const l2 = document.getElementById('step-2-label');
+
+            if (step === 1) {
+                line.style.width = '0%';
+                c1.className = "step-circle active";
+                l1.className = "small fw-semibold text-dark";
+                c2.className = "step-circle inactive";
+                l2.className = "small fw-medium text-secondary";
+            } else {
+                line.style.width = '100%';
+                c1.className = "step-circle active";
+                l1.className = "small fw-semibold text-dark";
+                c2.className = "step-circle active";
+                l2.className = "small fw-semibold text-dark";
+            }
+        }
+
+        window.setPassengerCount = function(num) {
+            const bookedCount = Object.keys(state.bookedSeats).length;
+            const maxAvailable = Math.max(1, TOTAL_SEATS - bookedCount);
+            
+            let validNum = Math.max(1, Math.min(num, maxAvailable));
+            state.targetPassengers = validNum;
+            
+            document.getElementById('passenger-count-display').textContent = validNum;
+            document.getElementById('btn-decrease').disabled = (validNum <= 1);
+            document.getElementById('btn-increase').disabled = (validNum >= maxAvailable);
+        };
+
+        document.getElementById('btn-decrease').addEventListener('click', () => {
+            setPassengerCount(state.targetPassengers - 1);
+        });
+
+        document.getElementById('btn-increase').addEventListener('click', () => {
+            setPassengerCount(state.targetPassengers + 1);
+        });
+
+        document.getElementById('btn-next-page').addEventListener('click', () => {
+            const bookedCount = Object.keys(state.bookedSeats).length;
+            if (TOTAL_SEATS - bookedCount < state.targetPassengers) {
+                showModal('ที่นั่งไม่เพียงพอ', 'จำนวนที่นั่งว่างเหลือน้อยกว่าจำนวนผู้เดินทางที่เลือก', 'alert-circle');
+                return;
+            }
+
+            if (state.selectedSeats.length > state.targetPassengers) {
+                const removed = state.selectedSeats.splice(state.targetPassengers);
+                removed.forEach(id => delete state.passengerDetails[id]);
+            }
+
+            document.getElementById('page-1').classList.add('d-none');
+            document.getElementById('page-2').classList.remove('d-none');
+            updateStepper(2);
+            
+            renderUpperDeck();
+            renderLowerDeck();
+            renderPassengerForm();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+
+        document.getElementById('btn-back-page').addEventListener('click', () => {
+            document.getElementById('page-2').classList.add('d-none');
+            document.getElementById('page-1').classList.remove('d-none');
+            updateStepper(1);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+
+        // ==========================================
+        // 3. SEAT LAYOUT RENDERING (LARGE ICONS)
+        // ==========================================
+        function formatSeatLabel(seatId) {
+            if (seatId.startsWith('U')) return `บน ${seatId.substring(1)}`;
+            if (seatId.startsWith('L')) return `ล่าง ${seatId.substring(1)}`;
+            return seatId;
+        }
+
+        function formatShortBadge(seatId) {
+            if (seatId.startsWith('U')) return `${seatId.substring(1)}`;
+            if (seatId.startsWith('L')) return `L${seatId.substring(1)}`;
+            return seatId;
+        }
+
+        function createSeatButtonHTML(seatId, displayNum) {
+            const bookedInfo = state.bookedSeats[seatId];
+            const isSelected = state.selectedSeats.includes(seatId);
+
+            if (bookedInfo) {
+                return `
+                    <button type="button" onclick="inspectBookedSeat('${seatId}')" 
+                        class="seat-btn d-flex flex-column align-items-center justify-content-center"
+                        title="จองแล้วโดย ${escapeHtml(bookedInfo.name)}">
+                        <svg style="width: 46px; height: 46px; color: #64748B;" viewBox="0 0 36 36" fill="currentColor">
+                            <circle cx="18" cy="11" r="6.2"/>
+                            <path d="M6.5 29.5C6.5 23.1487 11.6487 18 18 18C24.3513 18 29.5 23.1487 29.5 29.5V31.5H6.5V29.5Z"/>
+                        </svg>
+                        <span class="fw-medium text-secondary" style="font-size: 11px; margin-top: -2px;">${displayNum}</span>
+                    </button>
+                `;
+            }
+
+            if (isSelected) {
+                return `
+                    <button type="button" onclick="toggleSeat('${seatId}')" 
+                        class="seat-btn d-flex flex-column align-items-center justify-content-center"
+                        title="ที่นั่ง ${displayNum} (เลือกแล้ว)">
+                        <div class="rounded-circle bg-warning border border-2 border-warning-subtle d-flex align-items-center justify-content-center text-dark shadow-sm" style="width: 44px; height: 44px;">
+                            <svg style="width: 24px; height: 24px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+                                <polyline points="20 6 9 17 4 12"></polyline>
+                            </svg>
+                        </div>
+                        <span class="fw-bold text-warning-emphasis" style="font-size: 11px; margin-top: 2px;">${displayNum}</span>
+                    </button>
+                `;
+            }
+
+            return `
+                <button type="button" onclick="toggleSeat('${seatId}')" 
+                    class="seat-btn d-flex flex-column align-items-center justify-content-center"
+                    title="ที่นั่ง ${displayNum} (ว่าง)">
+                    <div class="position-relative d-flex align-items-center justify-content-center" style="width: 46px; height: 46px;">
+                        <svg class="w-100 h-100" viewBox="0 0 36 36" fill="none">
+                            <rect x="6" y="3" width="24" height="23" rx="5" fill="#1D4ED8"/>
+                            <rect x="2.5" y="13" width="4.5" height="16" rx="2" fill="#1E40AF"/>
+                            <rect x="29" y="13" width="4.5" height="16" rx="2" fill="#1E40AF"/>
+                            <rect x="6.5" y="23.5" width="23" height="7.5" rx="2.5" fill="#2563EB"/>
+                        </svg>
+                        <span class="position-absolute fw-bold text-white user-select-none" style="top: 9px; font-size: 12px;">${displayNum}</span>
+                    </div>
+                </button>
+            `;
+        }
+
+        function renderUpperDeck() {
+            const container = document.getElementById('deck-upper-container');
+            const rows = [
+                { left: [2, 1], right: [4, 3] },
+                { left: [6, 5], right: [8, 7] },
+                { left: [10, 9], right: [12, 11] },
+                { left: [14, 13], right: [16, 15] },
+                { left: [18, 17], right: [20, 19] },
+                { left: [22, 21], right: 'STAIRS' },
+                { left: [24, 23], right: 'STAIRS_CONT' },
+                { left: [28, 27], right: [26, 25] },
+                { left: [32, 31], right: [30, 29] },
+                { left: [36, 35], right: [34, 33] },
+                { left: [40, 39], right: [38, 37] }
+            ];
+
+            let html = '';
+            rows.forEach(row => {
+                html += `<div class="deck-grid-5">`;
+                html += createSeatButtonHTML(`U${row.left[0]}`, row.left[0]);
+                html += createSeatButtonHTML(`U${row.left[1]}`, row.left[1]);
+                html += `<div></div>`;
+                
+                if (row.right === 'STAIRS') {
+                    html += `
+                        <div class="rounded-3 bg-light border d-flex align-items-center justify-content-center gap-1 text-secondary fw-medium" style="grid-column: span 2; height: 46px; font-size: 12px;">
+                            <i data-lucide="footprints" style="width: 18px; height: 18px;"></i>
+                            <span>บันได</span>
+                        </div>
+                    `;
+                } else if (row.right === 'STAIRS_CONT') {
+                    html += `
+                        <div class="rounded-3 bg-light border d-flex align-items-center justify-content-center text-muted" style="grid-column: span 2; height: 46px; font-size: 11px;">
+                            ทางขึ้น-ลง
+                        </div>
+                    `;
+                } else {
+                    html += createSeatButtonHTML(`U${row.right[0]}`, row.right[0]);
+                    html += createSeatButtonHTML(`U${row.right[1]}`, row.right[1]);
+                }
+
+                html += `</div>`;
+            });
+
+            html += `<div class="pt-2 border-top deck-back-row">`;
+            [45, 44, 43, 42, 41].forEach(num => {
+                html += createSeatButtonHTML(`U${num}`, num);
+            });
+            html += `</div>`;
+
+            container.innerHTML = html;
+            lucide.createIcons();
+        }
+
+        function renderLowerDeck() {
+            const container = document.getElementById('deck-lower-container');
+            
+            let html = `
+                <div class="rounded-3 bg-light border py-2 px-3 text-center text-secondary fw-medium d-flex align-items-center justify-content-center gap-2" style="font-size: 12px;">
+                    <i data-lucide="sofa" class="text-primary" style="width: 20px; height: 20px;"></i>
+                    <span>โซนโต๊ะรับรอง & ประตูหน้า</span>
+                </div>
+
+                <div class="deck-grid-5">
+                    ${createSeatButtonHTML('L4', 'L4')}
+                    ${createSeatButtonHTML('L3', 'L3')}
+                    <div></div>
+                    ${createSeatButtonHTML('L2', 'L2')}
+                    ${createSeatButtonHTML('L1', 'L1')}
+                </div>
+
+                <div class="deck-grid-5 pt-1">
+                    <div class="rounded-3 bg-light border d-flex align-items-center justify-content-center gap-1 text-secondary fw-medium" style="grid-column: span 2; height: 44px; font-size: 12px;">
+                        <i data-lucide="bath" class="text-primary" style="width: 18px; height: 18px;"></i>
+                        <span>ห้องน้ำ (WC)</span>
+                    </div>
+                    <div></div>
+                    <div class="rounded-3 bg-light border d-flex align-items-center justify-content-center gap-1 text-secondary" style="grid-column: span 2; height: 44px; font-size: 12px;">
+                        <i data-lucide="door-open" style="width: 18px; height: 18px;"></i>
+                        <span>ประตูกลาง</span>
+                    </div>
+                </div>
+            `;
+
+            container.innerHTML = html;
+            lucide.createIcons();
+        }
+
+        // ==========================================
+        // 4. SEAT SELECTION & PASSENGER FORM
+        // ==========================================
+        window.toggleSeat = function(seatId) {
+            if (state.bookedSeats[seatId]) {
+                inspectBookedSeat(seatId);
+                return;
+            }
+
+            const idx = state.selectedSeats.indexOf(seatId);
+            if (idx > -1) {
+                state.selectedSeats.splice(idx, 1);
+                delete state.passengerDetails[seatId];
+            } else {
+                if (state.selectedSeats.length >= state.targetPassengers) {
+                    showModal(
+                        'เลือกที่นั่งครบจำนวนแล้ว', 
+                        `คุณระบุจำนวนผู้โดยสารไว้ <b>${state.targetPassengers} ที่นั่ง</b> หากต้องการเปลี่ยนที่นั่ง กรุณากดยกเลิกที่นั่งเดิมที่เลือกไว้ก่อนครับ`,
+                        'info'
+                    );
+                    return;
+                }
+                state.selectedSeats.push(seatId);
+                if (!state.passengerDetails[seatId]) {
+                    state.passengerDetails[seatId] = { name: '', rollNo: '' };
+                }
+            }
+
+            renderUpperDeck();
+            renderLowerDeck();
+            renderPassengerForm();
+        };
+
+        window.updatePassengerInput = function(seatId, field, value) {
+            if (!state.passengerDetails[seatId]) {
+                state.passengerDetails[seatId] = { name: '', rollNo: '' };
+            }
+            state.passengerDetails[seatId][field] = value;
+            validateFormState();
+        };
+
+        function renderPassengerForm() {
+            const chipsContainer = document.getElementById('seat-chips-container');
+            const inputsContainer = document.getElementById('passenger-inputs-container');
+            const selectedCount = state.selectedSeats.length;
+
+            document.getElementById('summary-target').textContent = state.targetPassengers;
+            document.getElementById('summary-target-2').textContent = state.targetPassengers;
+            document.getElementById('summary-selected').textContent = selectedCount;
+
+            let chipsHTML = '';
+            for (let i = 0; i < state.targetPassengers; i++) {
+                const seatId = state.selectedSeats[i];
+                if (seatId) {
+                    chipsHTML += `
+                        <span class="seat-chip border border-info bg-info-subtle text-primary fw-bold">
+                            ${formatShortBadge(seatId)}
+                        </span>
+                    `;
+                } else {
+                    chipsHTML += `
+                        <span class="seat-chip border border-info-subtle bg-white text-info fw-medium">
+                            -
+                        </span>
+                    `;
+                }
+            }
+            chipsContainer.innerHTML = chipsHTML;
+
+            if (selectedCount === 0) {
+                inputsContainer.innerHTML = `
+                    <div class="text-center py-4 text-muted">
+                        <p class="small mb-1">กรุณาคลิกเลือกที่นั่งสีน้ำเงินจากผังรถด้านซ้าย</p>
+                        <p style="font-size: 12px;" class="mb-0">เพื่อกรอกชื่อและเลขที่ของผู้โดยสาร</p>
+                    </div>
+                `;
+                validateFormState();
+                return;
+            }
+
+            let html = `<div class="d-flex flex-column gap-3">`;
+            state.selectedSeats.forEach((seatId, index) => {
+                const detail = state.passengerDetails[seatId] || { name: '', rollNo: '' };
+                const label = formatSeatLabel(seatId);
+
+                html += `
+                    <div class="p-3 rounded-3 border" style="background-color: #F8FAFC;">
+                        <div class="d-flex align-items-center justify-content-between mb-2">
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="badge bg-white text-primary border border-info">ที่นั่ง ${label}</span>
+                                <span class="small fw-medium text-secondary">ผู้โดยสารคนที่ ${index + 1}</span>
+                            </div>
+                            <button type="button" onclick="toggleSeat('${seatId}')" class="btn btn-link btn-sm text-danger text-decoration-none p-0">
+                                ลบออก
+                            </button>
+                        </div>
+                        
+                        <div class="row g-2">
+                            <div class="col-12 col-sm-8">
+                                <label class="form-label mb-1 text-secondary" style="font-size: 12px;">ชื่อ - นามสกุล <span class="text-danger">*</span></label>
+                                <input type="text" required placeholder="กรอกชื่อผู้โดยสาร" 
+                                    value="${escapeHtml(detail.name)}"
+                                    oninput="updatePassengerInput('${seatId}', 'name', this.value)"
+                                    class="form-control form-control-sm">
+                            </div>
+                            <div class="col-12 col-sm-4">
+                                <label class="form-label mb-1 text-secondary" style="font-size: 12px;">เลขที่ <span class="text-danger">*</span></label>
+                                <input type="text" required placeholder="เช่น 15" 
+                                    value="${escapeHtml(detail.rollNo)}"
+                                    oninput="updatePassengerInput('${seatId}', 'rollNo', this.value)"
+                                    class="form-control form-control-sm">
+                            </div>
+                        </div>
+                    </div>
+                `;
+            });
+            html += `</div>`;
+
+            inputsContainer.innerHTML = html;
+            validateFormState();
+        }
+
+        function validateFormState() {
+            const btnSubmit = document.getElementById('btn-submit-booking');
+            const isCountMatch = state.selectedSeats.length === state.targetPassengers;
+            const isAllFilled = state.selectedSeats.every(id => {
+                const d = state.passengerDetails[id];
+                return d && d.name.trim().length > 0 && d.rollNo.trim().length > 0;
+            });
+
+            btnSubmit.disabled = !(isCountMatch && isAllFilled);
+        }
+
+        // ==========================================
+        // 5. SUBMIT BOOKING VIA APPS SCRIPT API
+        // ==========================================
+        document.getElementById('booking-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const btnSubmit = document.getElementById('btn-submit-booking');
+            btnSubmit.disabled = true;
+            btnSubmit.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span> กำลังบันทึก...`;
+
+            try {
+                const bookingsPayload = state.selectedSeats.map(seatId => {
+                    const detail = state.passengerDetails[seatId];
+                    return {
+                        seatId: seatId,
+                        name: detail.name.trim(),
+                        rollNo: detail.rollNo.trim(),
+                        bookedBy: 'web-client',
+                        bookedAt: Date.now()
+                    };
+                });
+
+                const result = await postToApi({
+                    action: 'book',
+                    bookings: bookingsPayload
+                });
+
+                if (!result.success) {
+                    await fetchSeatsFromApi();
+                    throw new Error(result.error || 'ไม่สามารถบันทึกการจองได้');
+                }
+
+                const bookedSummary = state.selectedSeats.map(id => {
+                    const d = state.passengerDetails[id];
+                    return `• <b>${formatSeatLabel(id)}</b>: ${escapeHtml(d.name)} (เลขที่ ${escapeHtml(d.rollNo)})`;
+                }).join('<br>');
+
+                await fetchSeatsFromApi();
+
+                state.selectedSeats = [];
+                state.passengerDetails = {};
+                setPassengerCount(1);
+
+                document.getElementById('page-2').classList.add('d-none');
+                document.getElementById('page-1').classList.remove('d-none');
+                updateStepper(1);
+
+                showModal('ยืนยันการจองสำเร็จ', `บันทึกข้อมูลเรียบร้อยแล้ว:<br><div class="mt-2 p-2.5 rounded-3 bg-primary-subtle border border-primary-subtle text-dark">${bookedSummary}</div>`, 'check-circle-2');
+
+            } catch (err) {
+                console.error("Booking error:", err);
+                showModal('เกิดข้อผิดพลาด', err.message || 'ไม่สามารถบันทึกการจองได้ กรุณาลองใหม่อีกครั้ง', 'alert-circle');
+            } finally {
+                btnSubmit.innerHTML = `<i data-lucide="check-circle" style="width: 20px; height: 20px;"></i><span>ยืนยันการจอง</span>`;
+                lucide.createIcons();
+                validateFormState();
+            }
+        });
+
+        // ==========================================
+        // 6. INSPECT & CANCEL BOOKED SEAT
+        // ==========================================
+        window.inspectBookedSeat = function(seatId) {
+            const info = state.bookedSeats[seatId];
+            if (!info) return;
+
+            const label = formatSeatLabel(seatId);
+            const bodyHTML = `
+                <div class="p-3 rounded-3 bg-light border d-flex flex-column gap-2">
+                    <div class="d-flex justify-content-between"><span class="text-secondary">ที่นั่ง:</span> <span class="fw-bold text-primary">${label}</span></div>
+                    <div class="d-flex justify-content-between"><span class="text-secondary">ผู้โดยสาร:</span> <span class="fw-semibold text-dark">${escapeHtml(info.name)}</span></div>
+                    <div class="d-flex justify-content-between"><span class="text-secondary">เลขที่:</span> <span class="fw-semibold text-dark">${escapeHtml(info.rollNo)}</span></div>
+                </div>
+            `;
+
+            const actionsHTML = `
+                <button type="button" onclick="cancelBookedSeat('${seatId}')" class="btn btn-outline-danger flex-fill fw-semibold">ยกเลิกการจองนี้</button>
+                <button type="button" class="btn btn-primary flex-fill fw-semibold" data-bs-dismiss="modal">ปิดหน้าต่าง</button>
+            `;
+
+            showModal('ข้อมูลผู้โดยสาร', bodyHTML, 'user-check', actionsHTML);
+        };
+
+        window.cancelBookedSeat = async function(seatId) {
+            bsModal.hide();
+            try {
+                const result = await postToApi({
+                    action: 'cancel',
+                    seatId: seatId
+                });
+
+                if (!result.success) {
+                    throw new Error(result.error || 'ไม่สามารถยกเลิกการจองได้');
+                }
+
+                await fetchSeatsFromApi();
+            } catch (err) {
+                console.error("Cancel error:", err);
+                showModal('ข้อผิดพลาด', err.message || 'ไม่สามารถยกเลิกการจองได้', 'alert-circle');
+            }
+        };
+
+        // ==========================================
+        // 7. MODAL & UTILITY HELPERS
+        // ==========================================
+        window.showModal = function(title, bodyHTML, iconName = 'info', customActionsHTML = null) {
+            document.getElementById('modal-title').textContent = title;
+            document.getElementById('modal-body').innerHTML = bodyHTML;
+            document.getElementById('modal-icon').innerHTML = `<i data-lucide="${iconName}" style="width: 24px; height: 24px;"></i>`;
+            
+            if (customActionsHTML) {
+                document.getElementById('modal-actions').innerHTML = customActionsHTML;
+            } else {
+                document.getElementById('modal-actions').innerHTML = `<button type="button" class="btn btn-primary w-100 fw-semibold" data-bs-dismiss="modal">ตกลง</button>`;
+            }
+
+            lucide.createIcons();
+            bsModal.show();
+        };
+
+        function escapeHtml(str) {
+            if (!str) return '';
+            return String(str)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
+        }
+
+        // Start App
+        renderUpperDeck();
+        renderLowerDeck();
+        startRealtimeSync();
+    </script>
+</body>
+</html>
